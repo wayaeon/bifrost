@@ -1,0 +1,11 @@
+{
+  "name": "bifrost",
+  "version": "0.2.0",
+  "description": "Multi-model AI generation pipeline for Claude Code. Routes code gen to DeepSeek V4 Pro, UI components through a self-critique gate, visual QA to Gemini 2.5 Flash vision, and reads full project context.",
+  "author": {
+    "name": "wayaeon",
+    "url": "https://github.com/wayaeon"
+  },
+  "repository": "https://github.com/wayaeon/bifrost",
+  "keywords": ["ai", "code-generation", "design", "deepseek", "gemini", "openrouter", "mcp"]
+}

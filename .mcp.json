@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "bifrost": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "<PLUGIN_PATH>/server",
+        "server.py"
+      ],
+      "env": {
+        "OPENROUTER_API_KEY": "${OPENROUTER_API_KEY}"
+      }
+    }
+  }
+}
