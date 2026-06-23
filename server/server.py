@@ -1,5 +1,5 @@
 """
-deepseek-bridge MCP Server
+Bifrost MCP Server
 Exposes design, code generation, brief, codebase, and visual QA tools to Claude.
 """
 import os
@@ -11,7 +11,7 @@ from agents.logic_agent import run_logic_agent
 from agents.design_agent import run_design_agent
 from agents.brief_agent import generate_design_brief
 from gates.visual_gate import score_screenshot
-from utils.codebase import read_project_context
+from utils.codebase import read_project_context, write_context_cache, resolve_context
 from utils.references import get_reference_urls
 from utils.openrouter import call_openrouter
 from config import MODELS
@@ -31,11 +31,12 @@ async def deepseek_generate(task: str, context: str = "") -> str:
 
     Args:
         task: What to build — be specific about types, interfaces, file location.
-        context: Relevant existing code (types, interfaces, related components).
+        context: Key returned by read_codebase, or raw code snippets.
     Returns:
         Generated TypeScript/React code ready to apply.
     """
-    return await run_logic_agent(task=task, context=context, api_key=_api_key())
+    resolved = await asyncio.to_thread(resolve_context, context)
+    return await run_logic_agent(task=task, context=resolved, api_key=_api_key())
 
 
 @mcp.tool()
@@ -49,15 +50,16 @@ async def design_generate(
 
     Args:
         task: Component to build — describe visual requirements and data shape.
-        context: Codebase context (use read_codebase tool first).
+        context: Key returned by read_codebase, or raw codebase snippets.
         references: Reference screenshot descriptions from get_references tool.
         premium: True = Claude Opus 4.8 (best for games, PDFs, complex desktop UIs).
     Returns:
         React + TypeScript component with Framer Motion, passing self-critique gate.
     """
+    resolved = await asyncio.to_thread(resolve_context, context)
     return await run_design_agent(
         task=task,
-        context=context,
+        context=resolved,
         references=references,
         premium=premium,
         api_key=_api_key(),
@@ -73,14 +75,16 @@ async def design_generate_ab(
 
     Args:
         task: Component to build.
-        context: Codebase context.
-        premium: Use higher temperature for both variants.
+        context: Key returned by read_codebase, or raw codebase snippets.
+        premium: True = Claude Opus 4.8 for both variants.
     Returns:
-        The better variant with a short rationale prepended as a comment.
+        The better variant with winner label prepended as a comment.
     """
+    resolved = await asyncio.to_thread(resolve_context, context)
+
     variant_a, variant_b = await asyncio.gather(
-        run_design_agent(task, context, [], premium, _api_key()),
-        run_design_agent(task, context, [], premium, _api_key()),
+        run_design_agent(task, resolved, [], premium, _api_key()),
+        run_design_agent(task, resolved, [], premium, _api_key()),
     )
 
     def _critique(code: str) -> str:
@@ -109,15 +113,22 @@ async def design_generate_ab(
 
 
 @mcp.tool()
-async def read_codebase(project_path: str) -> str:
-    """Read all source files from a project directory into a single context string.
+async def read_codebase(project_path: str, task: str = "") -> str:
+    """Read project source files and return a context key for use in generation tools.
+
+    Always pass task= — it selects only relevant files (~10k tokens) instead of
+    the full codebase (~100k tokens), cutting generation costs by ~90%.
+    Results are disk-cached: repeated calls with the same project and task are instant.
 
     Args:
         project_path: Absolute path to the project root.
+        task: What you're building — used to select relevant files. Always provide this.
     Returns:
-        All source files concatenated with file headers. Skips node_modules, dist.
+        A context key — pass it directly as the 'context' arg to design_generate
+        or deepseek_generate. Do NOT read or display its contents.
     """
-    return await asyncio.to_thread(read_project_context, project_path)
+    context = await asyncio.to_thread(read_project_context, project_path, task)
+    return write_context_cache(context)
 
 
 @mcp.tool()
@@ -137,7 +148,9 @@ async def generate_brief(
     Returns:
         DESIGN.md content as a string. Write this to {project_path}/DESIGN.md.
     """
-    context = await asyncio.to_thread(read_project_context, project_path, 80_000)
+    context = await asyncio.to_thread(
+        read_project_context, project_path, "", 80_000
+    )
     return await generate_design_brief(
         project_name=project_name,
         context=context,

@@ -21,7 +21,7 @@ Multi-model generation pipeline via OpenRouter. Each tool routes to the right mo
 | Complex UIs — games, PDFs, data-dense dashboards | `design_generate(premium=True)` | Claude Opus 4.8 |
 | Hero screens or primary views (pick the best of two) | `design_generate_ab` | DeepSeek V4 Pro × 2, auto-picks winner |
 | No DESIGN.md exists yet | `generate_brief` | DeepSeek V4 Pro |
-| About to call design_generate or deepseek_generate | `read_codebase` | local — no model call |
+| About to call design_generate or deepseek_generate | `read_codebase(path, task=...)` | local — no model call |
 | After rendering generated UI in browser | `score_visual` | Gemini 2.5 Flash (vision) |
 | About to call design_generate | `get_references` + Chrome MCP screenshot | URLs → screenshot descriptions |
 
@@ -31,7 +31,7 @@ Handle directly without tools: bug fixes, targeted edits <50 lines, code explana
 
 For complete feature requests ("build X", "redesign Y"):
 
-1. `read_codebase` → build project context string
+1. `read_codebase(project_path, task="<what you're building>")` → returns a context key (opaque string — do not display it, just pass it along)
 2. Check for `DESIGN.md`. If absent: `generate_brief` → write it.
 3. `get_references` → Chrome MCP screenshots → build references list
 4. `design_generate` + `deepseek_generate` in parallel (if both needed)
